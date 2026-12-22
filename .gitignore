@@ -1,0 +1,16 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/*
+# Calibration image the bot needs to find the trade panel
+!data/panel_anchor.png
+cookies/
+*.db
+*.sqlite*
+*.mp4
+*.mkv
+*.ts
+*.session*
+.DS_Store

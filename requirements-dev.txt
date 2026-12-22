@@ -1,0 +1,5 @@
+# Local macOS/desktop development (includes OpenCV HighGUI for tools/crop_picker.py)
+-r requirements-base.txt
+opencv-python>=4.10.0
+pytest>=8.3.0
+pytest-asyncio>=0.24.0

@@ -1,0 +1,101 @@
+# Trade Alert Bot configuration
+
+stream:
+  name: "The Trade Room (Mayank Raj)"
+  channel_id: "UC9zh516XCUhN1EVIdblTXXQ"
+  live_url: "https://www.youtube.com/channel/UC9zh516XCUhN1EVIdblTXXQ/live"
+  poll_interval_seconds: 180
+  http_timeout_seconds: 15.0
+  # Optional active polling window in IST.
+  # Observed across 15 recent streams: Mon-Fri ~18:30-23:30 IST (kept false since times can vary).
+  active_hours:
+    enabled: false
+    timezone: "Asia/Kolkata"
+    days: ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    windows: ["18:00-00:30"]
+
+capture:
+  frame_interval_seconds: 2.0
+  width: 1280
+  height: 720
+  # Save captured frames to data/frames/ (useful during M2 calibration; alert frames always save)
+  save_all_frames: false
+  max_saved_frames: 5000
+  ytdlp_bin: "yt-dlp"
+  ffmpeg_bin: "ffmpeg"
+  # Alert if yt-dlp extraction fails this many times in a row (throttled afterwards)
+  ytdlp_failure_alert_threshold: 2
+  ytdlp_failure_alert_cooldown_seconds: 1800
+
+gate:
+  # Crop box around the broker positions panel: [x, y, w, h]
+  # Values in [0.0, 1.0] are normalized fractions of frame width/height.
+  # Values > 1.0 are treated as absolute pixels in the captured 1280x720 frame.
+  # Run `python -m tools.crop_picker <screenshot.png>` to calibrate.
+  crop_box: [0.7266, 0.9278, 0.2227, 0.0444]
+
+  # Cheap OpenCV template check for panel visibility (e.g. the "Positions" tab label).
+  # Enabled automatically when tools/crop_picker.py saves an anchor template.
+  panel_anchor:
+    enabled: true
+    template_path: "data/panel_anchor.png"
+    # Optional [x, y, w, h] search region (normalized or pixels) to speed up & constrain matching
+    search_box: [0.0094, 0.0667, 0.0734, 0.0333]
+    match_threshold: 0.78
+
+  # Pixel-change sensitivity inside crop_box
+  pixel_delta_threshold: 18
+  min_changed_ratio: 0.0015
+  # Downscaled full frame dimensions sent alongside crop (and used in hidden fallback)
+  full_frame_max_width: 768
+  # Full-frame fallback when panel is hidden (also needs >= hidden_min_changed_ratio screen change).
+  # 30 s = at most 2 calls/min (was 10 s = 6/min) to stay inside Gemini free tier's 500 requests/day.
+  hidden_fallback_interval_seconds: 30.0
+  hidden_min_changed_ratio: 0.01
+  # Minimum spacing between vision checks while already in a steady open trade.
+  # 30 s = 2 calls/min (was 6 s = 10/min). Pending entry/exit confirmations bypass this throttle
+  # (app/gate.py), so exit latency is roughly <= 30 s + confirmation frames, not 3 x 30 s.
+  in_trade_min_vision_interval_seconds: 30.0
+
+vision:
+  # Switch between "gemini" (default) and "anthropic"
+  provider: "gemini"
+  gemini_model: "gemini-3.5-flash-lite"
+  anthropic_model: "claude-haiku-5-5"
+  timeout_seconds: 30.0
+  max_retries: 3
+  # Hard rate & budget caps
+  max_calls_per_minute: 12
+  # Gemini free tier (gemini-3.5-flash-lite): 15 RPM, 250K TPM, 500 requests/day PER PROJECT.
+  # 400/stream leaves headroom for the other keys in the same Google project.
+  max_calls_per_stream: 400
+  # Estimated USD pricing per 1M tokens (used for SQLite cost tracking)
+  pricing:
+    gemini:
+      input_per_1m: 0.10
+      output_per_1m: 0.40
+    anthropic:
+      input_per_1m: 1.00
+      output_per_1m: 5.00
+
+state:
+  entry_confirmations: 2
+  exit_confirmations: 3
+  alert_on_exit: true
+  alert_on_pending_orders: false
+  alert_on_size_change: false
+  # Allow the hidden-panel full-frame fallback (every 30 s) to detect new entries (exits are NEVER fired on hidden frames)
+  fallback_can_confirm_entry: true
+  # Optional normalization aliases e.g. {"GOLD": "XAUUSD", "BITCOIN": "BTCUSDT"}
+  instrument_aliases:
+    GOLD: "XAUUSD"
+
+alerts:
+  # Prefix alert titles with "[test] " during shadow runs
+  shadow_tag: false
+  ping_stream_lifecycle: true
+
+storage:
+  db_path: "data/trade_alert.db"
+  frames_dir: "data/frames"
+  log_path: "data/bot.log"

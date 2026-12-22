@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+__pycache__
+.pytest_cache
+data
+cookies
+*.mp4
+*.mkv
+*.ts
+*.db
+.DS_Store
