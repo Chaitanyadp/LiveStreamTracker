@@ -500,7 +500,8 @@ class VisionAnalyzer:
     ) -> VisionCallOutput:
         if self._store is not None and stream_id not in self._seeded_streams:
             self._budget.seed_stream_count(
-                stream_id, self._store.stream_call_count(stream_id)
+                stream_id,
+                self._store.stream_call_count(stream_id, provider=self._provider.name),
             )
             self._seeded_streams.add(stream_id)
 

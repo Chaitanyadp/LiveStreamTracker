@@ -77,6 +77,15 @@ vision:
     anthropic:
       input_per_1m: 1.00
       output_per_1m: 5.00
+  # Claude looks at the frame again before an entry, flip or exit alert is sent. Uses your Claude
+  # plan through Claude Code (no API key). In Docker it needs CLAUDE_CODE_OAUTH_TOKEN in .env.
+  # If Claude is unavailable, the alert still goes out marked "Not double-checked".
+  double_check:
+    enabled: true
+    model: "claude-haiku-5-5"
+    effort: "medium"
+    timeout_seconds: 45.0
+    max_checks_per_stream: 40
 
 state:
   entry_confirmations: 2
@@ -89,6 +98,9 @@ state:
   # Optional normalization aliases e.g. {"GOLD": "XAUUSD", "BITCOIN": "BTCUSDT"}
   instrument_aliases:
     GOLD: "XAUUSD"
+    # The model reads the same BTC chart as BTC, BTCUSD or BTCUSDT, which caused false entries and exits
+    BTC: "BTCUSD"
+    BTCUSDT: "BTCUSD"
 
 alerts:
   # Prefix alert titles with "[test] " during shadow runs

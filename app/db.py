@@ -163,11 +163,13 @@ class EventStore:
             self._conn.commit()
             return int(cur.lastrowid or 0)
 
-    def stream_call_count(self, stream_id: str) -> int:
+    def stream_call_count(self, stream_id: str, provider: str | None = None) -> int:
+        """Count a stream's vision calls, optionally for one provider only."""
         with self._lock:
             row = self._conn.execute(
-                "SELECT COUNT(*) AS cnt FROM vision_calls WHERE stream_id = ?",
-                (stream_id,),
+                "SELECT COUNT(*) AS cnt FROM vision_calls "
+                "WHERE stream_id = ? AND (? IS NULL OR provider = ?)",
+                (stream_id, provider, provider),
             ).fetchone()
             return int(row["cnt"]) if row else 0
 

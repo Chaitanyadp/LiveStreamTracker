@@ -10,6 +10,7 @@ from typing import Protocol
 import httpx
 
 from .config import AppConfig, SecretsConfig
+from .double_check import CheckVerdict
 from .state import TradeSignal
 
 log = logging.getLogger(__name__)
@@ -233,8 +234,11 @@ def format_trade_alert(
     stream_title: str = "",
     shadow_tag: bool = False,
     image: bytes | None = None,
+    verdict: CheckVerdict | None = None,
 ) -> AlertMessage:
     prefix = "[test] " if shadow_tag else ""
+    if verdict is not None and verdict.outcome == "unclear":
+        prefix += "[unsure] "
     size_part = f" · Size {signal.size}" if signal.size else ""
 
     if signal.kind == "ENTRY":
@@ -255,6 +259,9 @@ def format_trade_alert(
         tags = "hourglass"
 
     lines = [f"{signal.instrument} · {signal.side}{size_part}"]
+    if verdict is not None:
+        label = "Not double-checked" if verdict.outcome == "unavailable" else "Double-check"
+        lines.append(f"{label}: {verdict.note}")
     if signal.prev_size and signal.kind == "SIZE_CHANGE":
         lines.append(f"Size: {signal.prev_size} -> {signal.size}")
     if signal.price:

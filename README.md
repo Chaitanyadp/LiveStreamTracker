@@ -88,6 +88,17 @@ python -m tools.check_tg_schedule --limit 150
 
 ---
 
+### Double-Check Alerts with Claude
+With `vision.double_check.enabled: true`, Claude looks at the frame again before an entry, flip or exit alert is sent. It runs through Claude Code (`claude -p`) on a Claude plan, so it needs no API key.
+
+- **Setup:** run `claude setup-token` and put the token in `.env` as `CLAUDE_CODE_OAUTH_TOKEN`. On a Mac where Claude Code is already signed in, no token is needed.
+- **Agrees:** the alert is sent, with the size corrected if the first read was wrong.
+- **Sees no such trade:** the alert is dropped and logged as `REJECTED_ENTRY` or `REJECTED_EXIT`, with its frame saved.
+- **Can't tell, or reads the other direction:** the alert is sent with `[unsure]` in the title.
+- **Unavailable or near the plan limit:** the alert is sent, marked "Not double-checked".
+
+---
+
 ## Running Tests
 
 ```bash

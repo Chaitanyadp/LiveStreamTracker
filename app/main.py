@@ -14,6 +14,7 @@ import httpx
 
 from .config import AppConfig, ConfigError, load_config, validate_runtime_secrets
 from .db import EventStore
+from .double_check import DoubleChecker, build_double_checker
 from .frames import iter_frames, prune_saved_frames, save_frame_jpeg
 from .gate import FrameGate
 from .live_check import (
@@ -58,19 +59,22 @@ async def run_bot(
     http = httpx.AsyncClient(timeout=config.stream.http_timeout_seconds)
 
     analyzer: VisionAnalyzer | None = None
+    double_checker: DoubleChecker | None = None
     if not frames_only:
         provider = build_vision_provider(config)
         analyzer = VisionAnalyzer(provider, config=config.vision, store=store)
+        double_checker = build_double_checker(config, store)
 
     ytdlp_failures = 0
     last_ytdlp_alert_at = 0.0
     outside_hours_logged = False
 
     log.info(
-        "Bot started: channel=%s frames_only=%s vision=%s backends=%s dry_run=%s",
+        "Bot started: channel=%s frames_only=%s vision=%s double_check=%s backends=%s dry_run=%s",
         config.stream.channel_id,
         frames_only,
         f"{analyzer.provider_name}:{analyzer.model_name}" if analyzer else "disabled",
+        config.vision.double_check.model if double_checker else "off",
         ",".join(notifier.backend_names) or "none",
         config.secrets.dry_run,
     )
@@ -147,6 +151,7 @@ async def run_bot(
                 store=store,
                 notifier=notifier,
                 analyzer=analyzer,
+                double_checker=double_checker,
                 frames_only=frames_only,
                 stop=stop,
             )
@@ -168,6 +173,7 @@ async def _handle_live_stream(
     store: EventStore,
     notifier: AlertDispatcher,
     analyzer: VisionAnalyzer | None,
+    double_checker: DoubleChecker | None,
     frames_only: bool,
     stop: asyncio.Event,
 ) -> None:
@@ -196,6 +202,7 @@ async def _handle_live_stream(
             state=state,
             store=store,
             notifier=notifier,
+            double_checker=double_checker,
         )
 
     current_resolved = resolved

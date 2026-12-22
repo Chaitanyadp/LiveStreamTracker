@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
 
 from .config import AppConfig
 from .db import EventStore
+from .double_check import CheckVerdict, DoubleChecker
 from .frames import save_frame_jpeg
 from .gate import FrameGate, GateDecision, encode_jpeg_bytes
 from .notify import AlertDispatcher, format_trade_alert
-from .state import TradeSignal, TradeStateMachine
+from .state import TradeSignal, TradeStateMachine, _sizes_equal
 from .vision import (
     VisionAnalyzer,
     VisionBudgetExceeded,
@@ -48,6 +49,7 @@ class StreamProcessor:
         store: EventStore,
         notifier: AlertDispatcher | None = None,
         save_alert_frames: bool = True,
+        double_checker: DoubleChecker | None = None,
     ) -> None:
         self.stream_id = stream_id
         self.stream_title = stream_title
@@ -58,6 +60,7 @@ class StreamProcessor:
         self.store = store
         self.notifier = notifier
         self.save_alert_frames = save_alert_frames
+        self.double_checker = double_checker
         self.last_vision_panel_visible: bool | None = None
 
     def _save_event_frame(
@@ -74,6 +77,35 @@ class StreamProcessor:
             return str(target.relative_to(self.config.project_root))
         except ValueError:
             return str(target)
+
+    async def _double_check(
+        self, frame_bgr: np.ndarray, signals: list[TradeSignal]
+    ) -> tuple[list[TradeSignal], list[CheckVerdict | None]]:
+        """Get Claude's verdicts, then drop rejected alerts and correct misread sizes."""
+        if self.double_checker is None or not signals:
+            return signals, [None] * len(signals)
+
+        verdicts = await self.double_checker.check(
+            stream_id=self.stream_id,
+            frame_jpeg=encode_jpeg_bytes(frame_bgr, quality=90),
+            signals=signals,
+        )
+        checked: list[TradeSignal] = []
+        final_verdicts: list[CheckVerdict | None] = []
+        for sig, verdict in zip(signals, verdicts):
+            if verdict is not None and verdict.outcome == "rejected":
+                self.state.undo(sig)
+                sig = replace(sig, should_alert=False)
+                log.info("Alert dropped: %s %s (%s)", sig.kind, sig.instrument, verdict.note)
+            elif verdict is not None and verdict.size and not _sizes_equal(sig.size, verdict.size):
+                if sig.size:
+                    note = f"{verdict.note}, size corrected from {sig.size}"
+                    verdict = replace(verdict, note=note)
+                sig = replace(sig, size=verdict.size)
+                self.state.correct_size(sig.instrument, verdict.size)
+            checked.append(sig)
+            final_verdicts.append(verdict)
+        return checked, final_verdicts
 
     async def process_frame(
         self, frame_bgr: np.ndarray, timestamp_sec: float
@@ -126,14 +158,17 @@ class StreamProcessor:
             effective_result, fallback_mode=decision.fallback_mode
         )
 
-        for sig in signals:
+        signals, verdicts = await self._double_check(frame_bgr, signals)
+
+        for sig, verdict in zip(signals, verdicts):
+            rejected = verdict is not None and verdict.outcome == "rejected"
             frame_rel_path: str | None = None
             if self.save_alert_frames and (sig.should_alert or sig.kind in ("ENTRY", "EXIT", "FLIP", "PENDING_ORDER", "SIZE_CHANGE")):
                 frame_rel_path = self._save_event_frame(frame_bgr, timestamp_sec, sig)
 
             self.store.record_event(
                 stream_id=self.stream_id,
-                kind=sig.kind,
+                kind=f"REJECTED_{sig.kind}" if rejected else sig.kind,
                 instrument=sig.instrument,
                 side=sig.side,
                 size=sig.size,
@@ -150,6 +185,9 @@ class StreamProcessor:
                     "drawing_tool_only": output.result.drawing_tool_only,
                     "fallback_mode": decision.fallback_mode,
                     "timestamp_sec": round(timestamp_sec, 2),
+                    "double_check": (
+                        {"outcome": verdict.outcome, "note": verdict.note} if verdict else None
+                    ),
                 },
             )
 
@@ -159,6 +197,7 @@ class StreamProcessor:
                     stream_title=self.stream_title,
                     shadow_tag=self.config.alerts.shadow_tag,
                     image=encode_jpeg_bytes(frame_bgr, quality=90),
+                    verdict=verdict,
                 )
                 await self.notifier.send(alert_msg)
 

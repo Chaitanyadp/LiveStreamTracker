@@ -180,6 +180,17 @@ class VisionPricingConfig(BaseModel):
     )
 
 
+class DoubleCheckConfig(BaseModel):
+    """Second opinion from Claude (plan login, no API key) before an alert is sent."""
+
+    enabled: bool = False
+    claude_bin: str = "claude"
+    model: str = "claude-haiku-5-5"
+    effort: Literal["low", "medium", "high"] = "medium"
+    timeout_seconds: float = Field(default=45.0, gt=0)
+    max_checks_per_stream: int = Field(default=40, ge=1)
+
+
 class VisionConfig(BaseModel):
     provider: Literal["gemini", "anthropic"] = "gemini"
     gemini_model: str = "gemini-3.5-flash-lite"
@@ -189,6 +200,7 @@ class VisionConfig(BaseModel):
     max_calls_per_minute: int = Field(default=12, ge=1)
     max_calls_per_stream: int = Field(default=600, ge=1)
     pricing: VisionPricingConfig = Field(default_factory=VisionPricingConfig)
+    double_check: DoubleCheckConfig = Field(default_factory=DoubleCheckConfig)
 
 
 class StateConfig(BaseModel):

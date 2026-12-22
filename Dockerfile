@@ -27,6 +27,14 @@ RUN arch="$(uname -m)" && \
     rm -f /tmp/deno.zip && \
     chmod +x /usr/local/bin/deno
 
+# Claude Code, for the double-check before alerts (signs in with CLAUDE_CODE_OAUTH_TOKEN)
+ENV PATH="/root/.local/bin:${PATH}" \
+    DISABLE_AUTOUPDATER=1
+RUN curl -fsSL https://claude.ai/install.sh -o /tmp/claude-install.sh && \
+    bash /tmp/claude-install.sh stable && \
+    rm -f /tmp/claude-install.sh && \
+    claude --version
+
 COPY requirements-base.txt requirements.txt ./
 RUN pip install --upgrade pip && \
     pip install -r requirements.txt

@@ -116,6 +116,26 @@ class TradeStateMachine:
             or any(pos.miss_count > 0 for pos in self.active_positions.values())
         )
 
+    def undo(self, signal: TradeSignal) -> None:
+        """Reverse an ENTRY, FLIP or EXIT that the double-check rejected."""
+        if signal.kind == "ENTRY":
+            self.active_positions.pop(signal.instrument, None)
+        elif signal.kind == "EXIT":
+            self.active_positions[signal.instrument] = ActivePosition(
+                instrument=signal.instrument, side=signal.side, size=signal.size
+            )
+        elif signal.kind == "FLIP" and signal.prev_side:
+            # The earlier size isn't kept on a flip; the next reading fills it in.
+            self.active_positions[signal.instrument] = ActivePosition(
+                instrument=signal.instrument, side=signal.prev_side
+            )
+        self.visibility_state = "in_trade" if self.active_positions else "flat"
+
+    def correct_size(self, instrument: str, size: str) -> None:
+        active = self.active_positions.get(instrument)
+        if active is not None:
+            active.size = size
+
     def mark_hidden(self) -> list[TradeSignal]:
         """Called when the cheap gate determines the panel is hidden without vision."""
         self.visibility_state = "unknown"
